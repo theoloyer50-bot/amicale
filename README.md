@@ -45,7 +45,7 @@
 
   - La réinitialisation de mot de passe envoie un e-mail Firebase ; le panneau ne peut pas définir directement le mot de passe d'un autre utilisateur.
   - « Désactiver » bloque l'accès au site, mais ne supprime pas le compte Firebase Authentication. La suppression d'un compte Auth nécessite un backend de confiance.
-  - Sainte-Barbe utilise cinq emplacements de réservation par table, dans la limite de dix personnes au total par table. Une inscription comprend un ou deux adultes.
+  - Sainte-Barbe : un administrateur peut configurer de 1 à 50 tables et régler séparément la capacité (1 à 50 places) de chaque table. Une inscription membre comprend un ou deux adultes ; la capacité configurée est contrôlée avant chaque réservation.
   - À Noël, les enfants qui participeront sont sélectionnés parmi ceux associés au compte ; le nombre d'enfants inscrit est calculé à partir de cette sélection.
   - Un enfant est rattaché au compte qui le déclare ; un second parent membre pompier approuvé peut également être associé.
 

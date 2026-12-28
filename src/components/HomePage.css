@@ -168,6 +168,10 @@
   text-align: center;
 }
 
+.public-section-heading--top {
+  margin-top: 0;
+}
+
 .public-section-eyebrow {
   margin: 0 0 8px;
   color: #b91c1c;
@@ -223,6 +227,70 @@
   transform: translateY(-5px);
   border-color: #fecaca;
   box-shadow: 0 18px 34px rgb(127 29 29 / 11%);
+}
+
+.public-feature-card--udsp {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  min-height: 132px;
+  padding: 22px 28px;
+  border-color: #dbe3ee;
+  background: linear-gradient(105deg, #fff 0%, #f8fafc 58%, #fef2f2 100%);
+}
+
+.public-feature-udsp-logo {
+  display: grid;
+  width: 56px;
+  height: 72px;
+  flex: 0 0 56px;
+  place-items: center;
+  overflow: hidden;
+  padding: 4px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 3px 10px rgb(15 23 42 / 7%);
+}
+
+.public-feature-udsp-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.public-feature-udsp-copy {
+  min-width: 0;
+}
+
+.public-feature-udsp-copy h4 {
+  margin: 3px 0 0;
+  color: #111827;
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.public-feature-udsp-copy > p {
+  margin: 5px 0 0;
+  color: #64748b;
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+
+.public-feature-udsp-kicker {
+  color: #991b1b;
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.public-feature-card--udsp .public-feature-link {
+  margin: 0;
+  white-space: nowrap;
 }
 
 .public-feature-icon,
@@ -349,6 +417,16 @@
   .public-feature-card,
   .member-event-card {
     min-height: 0;
+  }
+
+  .public-feature-card--udsp {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .public-feature-card--udsp .public-feature-link {
+    grid-column: 2;
+    justify-content: flex-start;
   }
 }
 

@@ -46,7 +46,16 @@ export interface SainteBarbeTable {
   tableNumber: number;
   participants: SainteBarbeReservation[];
   totalSeats: number;
+  seatCapacity: number;
 }
+
+export interface SainteBarbeSettings {
+  tableCount: number;
+}
+
+const MAX_SAINTE_BARBE_TABLES = 50;
+const MAX_SAINTE_BARBE_SEATS = 50;
+const MAX_SAINTE_BARBE_RESERVATIONS = 50;
 
 const currentUid = () => {
   const uid = firebaseAuth.currentUser?.uid;
@@ -209,8 +218,8 @@ export async function saveNoelRegistration(input: Pick<NoelRegistration, 'number
   ]);
   const profile = profileSnapshot.val() as MemberAccount | null;
   if (profile?.status !== 'approved') throw new Error('Compte non approuvé.');
-  if (!Number.isInteger(input.numberOfAdults) || input.numberOfAdults < 1 || input.numberOfAdults > 20) {
-    throw new Error('Nombre d’adultes ou d’enfants invalide.');
+  if (!Number.isInteger(input.numberOfAdults) || ![1, 2].includes(input.numberOfAdults)) {
+    throw new Error('Le nombre d’adultes doit être de 1 ou 2.');
   }
   const childrenById = (childrenSnapshot.val() || {}) as Record<string, ChildRecord>;
   childIds.forEach((id) => {
@@ -241,13 +250,23 @@ export async function listNoelRegistrations(): Promise<{ registrations: NoelRegi
 const tablePath = (tableNumber: number) => `kv/sainteBarbeTables/${tableNumber}`;
 export async function listSainteBarbeTables(): Promise<SainteBarbeTable[]> {
   const countSnapshot = await get(ref(firebaseDatabase, 'kv/sainteBarbeTableCount'));
-  const count = Math.min(15, Math.max(1, Number(countSnapshot.val() || 10)));
-  const snapshots = await Promise.all(Array.from({ length: count }, (_, index) => get(ref(firebaseDatabase, tablePath(index + 1)))));
-  return snapshots.map((snapshot, index) => {
+  const count = Math.min(MAX_SAINTE_BARBE_TABLES, Math.max(1, Number(countSnapshot.val() || 10)));
+  const tableSnapshots = await Promise.all(
+    Array.from({ length: count }, (_, index) => get(ref(firebaseDatabase, tablePath(index + 1)))),
+  );
+  return tableSnapshots.map((snapshot, index) => {
     const raw = snapshot.val() || {};
     const participants = Object.values(raw.slots || {}) as SainteBarbeReservation[];
-    return { tableNumber: index + 1, participants, totalSeats: participants.reduce((sum, person) => sum + Number(person.numberOfGuests || 0), 0) };
+    const seatCapacity = Math.min(MAX_SAINTE_BARBE_SEATS, Math.max(1, Number(raw.seatCapacity || 10)));
+    return { tableNumber: index + 1, participants, seatCapacity, totalSeats: participants.reduce((sum, person) => sum + Number(person.numberOfGuests || 0), 0) };
   });
+}
+
+export async function getSainteBarbeSettings(): Promise<SainteBarbeSettings> {
+  const countSnapshot = await get(ref(firebaseDatabase, 'kv/sainteBarbeTableCount'));
+  return {
+    tableCount: Math.min(MAX_SAINTE_BARBE_TABLES, Math.max(1, Number(countSnapshot.val() || 10))),
+  };
 }
 
 export async function getMySainteBarbeRegistration(uid = currentUid()): Promise<(SainteBarbeReservation & { tableNumber: number; slotNumber: number }) | null> {
@@ -262,7 +281,8 @@ export async function getMySainteBarbeRegistration(uid = currentUid()): Promise<
 
 export async function saveSainteBarbeRegistration(tableNumber: number, numberOfAdults: number): Promise<void> {
   const uid = currentUid();
-  if (!Number.isInteger(tableNumber) || tableNumber < 1 || tableNumber > 15 || ![1, 2].includes(numberOfAdults)) {
+  const settings = await getSainteBarbeSettings();
+  if (!Number.isInteger(tableNumber) || tableNumber < 1 || tableNumber > settings.tableCount || ![1, 2].includes(numberOfAdults)) {
     throw new Error('Inscription invalide.');
   }
   const status = await getEventRegistrationStatus('sainte-barbe');
@@ -278,11 +298,12 @@ export async function saveSainteBarbeRegistration(tableNumber: number, numberOfA
   const now = new Date().toISOString();
   const tableSnapshot = await get(ref(firebaseDatabase, tablePath(tableNumber)));
   const slots = (tableSnapshot.val()?.slots || {}) as Record<string, SainteBarbeReservation>;
+  const seatCapacity = Math.min(MAX_SAINTE_BARBE_SEATS, Math.max(1, Number(tableSnapshot.val()?.seatCapacity || 10)));
   const oldSlot = oldIndex && Number(oldIndex.tableKey) === tableNumber ? slots[oldIndex.slotKey] : null;
 
   if (oldIndex && oldSlot?.userId === uid) {
     const currentSeats = Object.values(slots).reduce((sum, reservation) => sum + Number(reservation.numberOfGuests || 0), 0);
-    if (currentSeats - Number(oldSlot.numberOfGuests || 0) + numberOfGuests > 10) {
+    if (currentSeats - Number(oldSlot.numberOfGuests || 0) + numberOfGuests > seatCapacity) {
       throw new Error('Cette table ne dispose pas d’assez de places.');
     }
     const reservationRef = ref(firebaseDatabase, `${tablePath(tableNumber)}/slots/${oldIndex.slotKey}`);
@@ -297,8 +318,8 @@ export async function saveSainteBarbeRegistration(tableNumber: number, numberOfA
   }
 
   const currentSeats = Object.values(slots).reduce((sum, reservation) => sum + Number(reservation.numberOfGuests || 0), 0);
-  if (currentSeats + numberOfGuests > 10) throw new Error('Cette table ne dispose pas d’assez de places.');
-  const availableSlots = [1, 2, 3, 4, 5].filter((slot) => !slots[String(slot)]);
+  if (currentSeats + numberOfGuests > seatCapacity) throw new Error('Cette table ne dispose pas d’assez de places.');
+  const availableSlots = Array.from({ length: Math.min(seatCapacity, MAX_SAINTE_BARBE_RESERVATIONS) }, (_, index) => index + 1).filter((slot) => !slots[String(slot)]);
   if (!availableSlots.length) throw new Error('Cette table est complète. Choisissez une autre table.');
 
   if (oldIndex) {
@@ -333,9 +354,14 @@ export async function saveSainteBarbeRegistration(tableNumber: number, numberOfA
 export async function addManualSainteBarbeReservation(tableNumber: number, name: string, numberOfGuests: number): Promise<void> {
   await accountIsAdmin();
   if (!name.trim() || !Number.isInteger(tableNumber) || ![1, 2].includes(numberOfGuests)) throw new Error('Participant invalide.');
+  const settings = await getSainteBarbeSettings();
+  if (tableNumber > settings.tableCount) throw new Error('Cette table n’existe pas.');
   const snapshot = await get(ref(firebaseDatabase, tablePath(tableNumber)));
   const slots = snapshot.val()?.slots || {};
-  const slotNumber = [1, 2, 3, 4, 5].find((slot) => !slots[String(slot)]);
+  const seatCapacity = Math.min(MAX_SAINTE_BARBE_SEATS, Math.max(1, Number(snapshot.val()?.seatCapacity || 10)));
+  const totalSeats = Object.values(slots as Record<string, SainteBarbeReservation>).reduce((sum, item) => sum + Number(item.numberOfGuests || 0), 0);
+  if (totalSeats + numberOfGuests > seatCapacity) throw new Error('Cette table ne dispose pas d’assez de places.');
+  const slotNumber = Array.from({ length: Math.min(seatCapacity, MAX_SAINTE_BARBE_RESERVATIONS) }, (_, index) => index + 1).find((slot) => !slots[String(slot)]);
   if (!slotNumber) throw new Error('Cette table est complète.');
   await set(ref(firebaseDatabase, `${tablePath(tableNumber)}/slots/${slotNumber}`), {
     userId: `manual_${slotNumber}_${Date.now()}`,
@@ -376,10 +402,32 @@ export async function resetEventRegistrations(event: EventKey): Promise<number> 
   return count;
 }
 
-export async function setSainteBarbeTableCount(count: number): Promise<void> {
+export async function saveSainteBarbeSettings(settings: SainteBarbeSettings & { seatCapacities: Record<number, number> }): Promise<void> {
   await accountIsAdmin();
-  if (!Number.isInteger(count) || count < 1 || count > 15) throw new Error('Le nombre de tables doit être entre 1 et 15.');
-  await set(ref(firebaseDatabase, 'kv/sainteBarbeTableCount'), count);
+  const { tableCount, seatCapacities } = settings;
+  if (!Number.isInteger(tableCount) || tableCount < 1 || tableCount > MAX_SAINTE_BARBE_TABLES) {
+    throw new Error(`Le nombre de tables doit être entre 1 et ${MAX_SAINTE_BARBE_TABLES}.`);
+  }
+
+  const tables = await listSainteBarbeTables();
+  const occupiedTableToRemove = tables.find((table) => table.tableNumber > tableCount && table.participants.length > 0);
+  if (occupiedTableToRemove) {
+    throw new Error(`La table ${occupiedTableToRemove.tableNumber} contient encore des inscriptions. Déplacez-les ou supprimez-les avant de réduire le nombre de tables.`);
+  }
+  const overCapacityTable = tables.find((table) => table.tableNumber <= tableCount && table.totalSeats > Number(seatCapacities[table.tableNumber]));
+  if (overCapacityTable) {
+    throw new Error(`La table ${overCapacityTable.tableNumber} a déjà ${overCapacityTable.totalSeats} places réservées. Choisissez une capacité au moins égale à ce nombre.`);
+  }
+
+  const updates: Record<string, number> = { 'kv/sainteBarbeTableCount': tableCount };
+  for (let tableNumber = 1; tableNumber <= tableCount; tableNumber++) {
+    const capacity = Number(seatCapacities[tableNumber]);
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > MAX_SAINTE_BARBE_SEATS) {
+      throw new Error(`La capacité de la table ${tableNumber} doit être comprise entre 1 et ${MAX_SAINTE_BARBE_SEATS}.`);
+    }
+    updates[`${tablePath(tableNumber)}/seatCapacity`] = capacity;
+  }
+  await update(ref(firebaseDatabase), updates);
 }
 
 export type MemberAccountSummary = Pick<MemberAccount, 'userId' | 'email' | 'name' | 'role' | 'status'>;

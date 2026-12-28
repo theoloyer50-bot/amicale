@@ -827,8 +827,8 @@ app.post("/make-server-3b9ea24b/events/noel/register", async (c) => {
 
     const { numberOfAdults, numberOfChildren, comments } = await c.req.json();
 
-    if (!numberOfAdults || numberOfAdults < 1) {
-      return c.json({ error: "Valid number of adults required" }, 400);
+    if (!Number.isInteger(numberOfAdults) || ![1, 2].includes(numberOfAdults)) {
+      return c.json({ error: "Number of adults must be 1 or 2" }, 400);
     }
 
     const { data: { user }, error } = await firebaseAuthProvider.auth.getUser(accessToken);

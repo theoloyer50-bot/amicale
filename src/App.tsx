@@ -212,9 +212,10 @@ export default function App() {
         user={user}
         onLoginClick={() => setIsLoginModalOpen(true)}
         onLogout={handleLogout}
+        onSainteBarbeClick={() => handleEventClick('sainte-barbe')}
+        onNoelClick={() => handleEventClick('noel')}
+        onMesEnfantsClick={handleMesEnfantsClick}
       />
-
-      <MemberFunctionCounters />
 
       {successMessage && (
         <div className="bg-green-50 border-l-4 border-green-500 p-4 mx-4 mt-4 rounded">
@@ -223,38 +224,27 @@ export default function App() {
       )}
       
       {/* Public Home Page - only for non-connected users */}
-      {!user && <PublicHomePage />}
-      
-      {/* Connected users interface - same for all roles */}
+      {!user && (
+        <PublicHomePage />
+      )}
+
       {user && accessToken && (
         <>
           {/* Admin Panel - only for admins and superviseurs */}
           {(user?.isAdmin || user?.role === 'admin' || user?.role === 'superviseur') && (
             <AdminPanel accessToken={accessToken} userRole={user?.role} />
           )}
-          
-          {/* HomePage with event buttons - shown for all connected users */}
           <HomePage 
             onSainteBarbeClick={() => handleEventClick('sainte-barbe')}
             onNoelClick={() => handleEventClick('noel')}
             onMesEnfantsClick={handleMesEnfantsClick}
           />
-          
-          {/* Member Area - shown for all connected users */}
           <MemberArea 
             accessToken={accessToken}
             user={user} 
             userStatus={user.userStatus}
             onChangePassword={() => setShowPasswordChangeModal(true)}
           />
-          
-          {/* Change Password Modal */}
-          {console.log('[App] Rendering ChangePasswordModal:', {
-            isOpen: user.mustChangePassword || showPasswordChangeModal,
-            userMustChangePassword: user.mustChangePassword,
-            showPasswordChangeModal: showPasswordChangeModal,
-            isMandatory: user.mustChangePassword || false
-          })}
           <ChangePasswordModal
             isOpen={user.mustChangePassword || showPasswordChangeModal}
             isMandatory={user.mustChangePassword || false}
@@ -263,7 +253,6 @@ export default function App() {
               setShowPasswordChangeModal(false);
               setSuccessMessage('Mot de passe changé avec succès !');
               setTimeout(() => setSuccessMessage(null), 10000);
-              // Update user to clear mustChangePassword flag
               if (user.mustChangePassword) {
                 setUser({ ...user, mustChangePassword: false });
                 auth.saveAuth({ ...user, mustChangePassword: false }, accessToken);
@@ -273,7 +262,7 @@ export default function App() {
           />
         </>
       )}
-      
+
       <LoginModal
         isOpen={isLoginModalOpen}
         onClose={() => {
@@ -309,6 +298,9 @@ export default function App() {
           />
         </>
       )}
+
+      {/* Amicalistes section - before the photo slideshow */}
+      <MemberFunctionCounters />
 
       <PhotoSlideshow />
     </div>

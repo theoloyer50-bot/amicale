@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Gift, X, Users, Lock, AlertCircle, Baby } from 'lucide-react';
 import { ChildRecord, getEventRegistrationStatus, getMyChildren, getNoelRegistration, NoelRegistration, saveNoelRegistration } from '../utils/firebase/siteData';
+import { RegistrationSummary } from './RegistrationSummary';
+import { RegistrationConfirmationDialog } from './RegistrationConfirmationDialog';
 
 interface InscriptionsNoelModalProps {
   isOpen: boolean;
@@ -16,34 +18,49 @@ interface RegistrationStatus {
 
 export function InscriptionsNoelModal({ isOpen, onClose, user, accessToken }: InscriptionsNoelModalProps) {
   const [isRegistered, setIsRegistered] = useState(false);
-  const [numberOfAdults, setNumberOfAdults] = useState(1);
+  const [numberOfAdults, setNumberOfAdults] = useState<1 | 2>(1);
   const [children, setChildren] = useState<ChildRecord[]>([]);
   const [selectedChildIds, setSelectedChildIds] = useState<string[]>([]);
   const [areChildrenLoading, setAreChildrenLoading] = useState(true);
   const [comments, setComments] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [registrationStatus, setRegistrationStatus] = useState<RegistrationStatus>({ isOpen: false, closedMessage: 'Chargement...' });
+  const [registrationStatus, setRegistrationStatus] = useState<RegistrationStatus | null>(null);
+  const [isStatusLoading, setIsStatusLoading] = useState(true);
   const [myRegistration, setMyRegistration] = useState<NoelRegistration | null>(null);
+  const [registrationConfirmation, setRegistrationConfirmation] = useState<{
+    numberOfAdults: number;
+    childNames: string[];
+    comments: string;
+  } | null>(null);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const hasLoadedOnce = useRef(false);
   const numberOfChildren = selectedChildIds.length;
 
   useEffect(() => {
     if (isOpen) {
-      fetchRegistrationStatus();
-      fetchMyRegistration();
+      setRegistrationConfirmation(null);
+      if (!hasLoadedOnce.current) setIsInitialLoading(true);
+      Promise.all([fetchRegistrationStatus(), fetchMyRegistration()]).finally(() => {
+        setIsInitialLoading(false);
+        hasLoadedOnce.current = true;
+      });
     }
   }, [isOpen]);
 
   const fetchRegistrationStatus = async () => {
     try {
+      if (!hasLoadedOnce.current) setIsStatusLoading(true);
       setRegistrationStatus(await getEventRegistrationStatus('noel'));
     } catch (error) {
       console.error('Error fetching registration status:', error);
+    } finally {
+      setIsStatusLoading(false);
     }
   };
 
   const fetchMyRegistration = async () => {
-    setAreChildrenLoading(true);
+    if (!hasLoadedOnce.current) setAreChildrenLoading(true);
     try {
       const [registration, myChildren] = await Promise.all([
         getNoelRegistration(user.id),
@@ -53,7 +70,7 @@ export function InscriptionsNoelModal({ isOpen, onClose, user, accessToken }: In
       if (registration) {
         setMyRegistration(registration);
         setIsRegistered(true);
-        setNumberOfAdults(registration.numberOfAdults);
+        setNumberOfAdults(registration.numberOfAdults === 2 ? 2 : 1);
         setSelectedChildIds((registration.childIds || []).filter((id) => myChildren.some((child) => child.id === id)));
         setComments(registration.comments || '');
       } else {
@@ -71,6 +88,11 @@ export function InscriptionsNoelModal({ isOpen, onClose, user, accessToken }: In
     }
   };
 
+  const handleClose = () => {
+    setRegistrationConfirmation(null);
+    onClose();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -80,7 +102,13 @@ export function InscriptionsNoelModal({ isOpen, onClose, user, accessToken }: In
     try {
       await saveNoelRegistration({ numberOfAdults, childIds: selectedChildIds, comments });
       setIsRegistered(true);
-      await fetchMyRegistration();
+      setRegistrationConfirmation({
+        numberOfAdults,
+        childNames: children
+          .filter((child) => selectedChildIds.includes(child.id))
+          .map((child) => `${child.prenom} ${child.nom}`),
+        comments: comments.trim(),
+      });
     } catch (error) {
       console.error('Error submitting registration:', error);
       setError(error instanceof Error ? error.message : 'Erreur lors de l\'inscription');
@@ -91,6 +119,23 @@ export function InscriptionsNoelModal({ isOpen, onClose, user, accessToken }: In
 
   if (!isOpen) return null;
 
+  if (registrationConfirmation) {
+    return (
+      <RegistrationConfirmationDialog
+        title="Votre inscription à Noël est confirmée"
+        description="Votre inscription à l’Arbre de Noël a bien été enregistrée."
+        details={[
+          { label: 'Adultes', value: `${registrationConfirmation.numberOfAdults} ${registrationConfirmation.numberOfAdults === 1 ? 'adulte' : 'adultes'}`, icon: Users },
+          { label: 'Enfants', value: `${registrationConfirmation.childNames.length} ${registrationConfirmation.childNames.length === 1 ? 'enfant' : 'enfants'}`, icon: Baby },
+        ]}
+        note={registrationConfirmation.comments
+          ? <p><span className="font-semibold text-slate-700">Commentaire :</span> {registrationConfirmation.comments}</p>
+          : undefined}
+        onClose={handleClose}
+      />
+    );
+  }
+
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
       <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
@@ -100,7 +145,7 @@ export function InscriptionsNoelModal({ isOpen, onClose, user, accessToken }: In
             <h2 className="text-3xl text-gray-900">Noël</h2>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="text-gray-400 hover:text-gray-600 transition"
           >
             <X className="w-6 h-6" />
@@ -108,7 +153,7 @@ export function InscriptionsNoelModal({ isOpen, onClose, user, accessToken }: In
         </div>
 
         <div className="p-6">
-          {!registrationStatus.isOpen ? (
+          {registrationStatus && !registrationStatus.isOpen ? (
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 flex items-start gap-4">
               <Lock className="w-6 h-6 text-yellow-600 flex-shrink-0 mt-1" />
               <div>
@@ -121,27 +166,14 @@ export function InscriptionsNoelModal({ isOpen, onClose, user, accessToken }: In
           ) : (
             <>
               {isRegistered && myRegistration && (
-                <div className="bg-green-50 border border-green-200 rounded-lg p-4 mb-6">
-                  <div className="flex items-start gap-3">
-                    <Gift className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
-                    <div className="flex-1">
-                      <h3 className="text-green-900 mb-2">✅ Vous êtes déjà inscrit !</h3>
-                      <div className="text-sm text-green-800 space-y-1">
-                        <p>
-                          <span className="font-medium">Inscription actuelle :</span> {myRegistration.numberOfAdults} adulte(s) + {myRegistration.numberOfChildren} enfant(s)
-                        </p>
-                        {myRegistration.comments && (
-                          <p className="text-xs italic mt-1">
-                            Commentaire : "{myRegistration.comments}"
-                          </p>
-                        )}
-                        <p className="text-xs text-green-700 mt-2 italic">
-                          Vous pouvez modifier votre inscription ci-dessous.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <RegistrationSummary
+                  title="Votre inscription est confirmée"
+                  description="Vous pouvez modifier votre inscription ci-dessous."
+                  items={[
+                    { label: 'Adultes', value: `${myRegistration.numberOfAdults} ${myRegistration.numberOfAdults === 1 ? 'adulte' : 'adultes'}`, icon: Users },
+                    { label: 'Enfants', value: `${myRegistration.numberOfChildren} ${myRegistration.numberOfChildren === 1 ? 'enfant' : 'enfants'}`, icon: Baby },
+                  ]}
+                />
               )}
 
               <form onSubmit={handleSubmit} className="space-y-6">
@@ -153,18 +185,25 @@ export function InscriptionsNoelModal({ isOpen, onClose, user, accessToken }: In
                 )}
 
                 <div>
-                  <label className="block text-gray-700 mb-2">
-                    Nombre d'adultes *
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="20"
-                    value={numberOfAdults}
-                    onChange={(e) => setNumberOfAdults(parseInt(e.target.value))}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-700 focus:border-transparent"
-                    required
-                  />
+                  <p className="mb-2 block font-medium text-gray-700">Nombre d’adultes *</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {([1, 2] as const).map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        aria-pressed={numberOfAdults === count}
+                        onClick={() => setNumberOfAdults(count)}
+                        className={`flex min-h-12 items-center justify-between rounded-lg border px-4 py-3 text-left transition focus:outline-none focus:ring-2 focus:ring-red-300 ${
+                          numberOfAdults === count
+                            ? 'border-red-700 bg-red-50 text-red-900'
+                            : 'border-gray-300 bg-white text-gray-700 hover:border-red-300'
+                        }`}
+                      >
+                        <span className="font-semibold">{count} {count === 1 ? 'adulte' : 'adultes'}</span>
+                        <Users className={`h-5 w-5 ${numberOfAdults === count ? 'text-red-700' : 'text-gray-400'}`} />
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
@@ -172,7 +211,7 @@ export function InscriptionsNoelModal({ isOpen, onClose, user, accessToken }: In
                     Enfants qui participeront
                   </label>
                   {areChildrenLoading ? (
-                    <p className="text-sm text-gray-600">Chargement des enfants...</p>
+                    <p className="rounded-lg border border-dashed border-gray-200 px-4 py-3 text-sm text-gray-500">La liste de vos enfants apparaîtra ici.</p>
                   ) : children.length > 0 ? (
                     <div className="space-y-2">
                       {children.map((child) => (
@@ -228,7 +267,7 @@ export function InscriptionsNoelModal({ isOpen, onClose, user, accessToken }: In
 
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isInitialLoading || isStatusLoading || !registrationStatus?.isOpen}
                   className="w-full bg-red-700 text-white py-3 rounded-lg hover:bg-red-800 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {isSubmitting ? (

@@ -20,7 +20,13 @@ import {
 } from '../utils/firebase/accounts';
 import { isMemberFunction, MEMBER_FUNCTIONS, MemberFunction } from '../utils/firebase/memberFunctions';
 import { firebaseAuth } from '../utils/firebase/client';
-import { getEventRegistrationStatus, saveEventRegistrationStatus } from '../utils/firebase/siteData';
+import {
+  getEventRegistrationStatus,
+  getSainteBarbeSettings,
+  listSainteBarbeTables,
+  saveEventRegistrationStatus,
+  saveSainteBarbeSettings,
+} from '../utils/firebase/siteData';
 
 interface PendingUser {
   userId: string;
@@ -53,7 +59,9 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Initialize activeTab based on userRole
-  const [activeTab, setActiveTab] = useState<TabType>(userRole === 'superviseur' ? 'noel-registrations' : 'pending');
+  const initialTab: TabType = userRole === 'superviseur' ? 'noel-registrations' : 'pending';
+  const [activeTab, setActiveTab] = useState<TabType>(initialTab);
+  const [visitedTabs, setVisitedTabs] = useState<Set<TabType>>(() => new Set([initialTab]));
   const [passwordModalUserId, setPasswordModalUserId] = useState<string | null>(null);
   const [isSubmittingPassword, setIsSubmittingPassword] = useState(false);
   const [isCreateUserModalOpen, setIsCreateUserModalOpen] = useState(false);
@@ -67,6 +75,15 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
   const [sainteBarbeStatus, setSainteBarbeStatus] = useState<RegistrationStatus>({ isOpen: false, closedMessage: 'Les inscriptions ne sont pas encore ouvertes.' });
   const [noelStatus, setNoelStatus] = useState<RegistrationStatus>({ isOpen: false, closedMessage: 'Les inscriptions ne sont pas encore ouvertes.' });
   const [isLoadingStatus, setIsLoadingStatus] = useState(false);
+  const [sainteBarbeTableCount, setSainteBarbeTableCountValue] = useState(10);
+  const [sainteBarbeSeatCapacities, setSainteBarbeSeatCapacities] = useState<Record<number, number>>({});
+  const [isSavingSainteBarbeSettings, setIsSavingSainteBarbeSettings] = useState(false);
+  const [sainteBarbeSettingsMessage, setSainteBarbeSettingsMessage] = useState<string | null>(null);
+
+  const openTab = (tab: TabType) => {
+    setActiveTab(tab);
+    setVisitedTabs((visited) => new Set(visited).add(tab));
+  };
 
   const fetchPendingUsers = async () => {
     if (userRole !== 'admin') {
@@ -96,16 +113,41 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
   const fetchRegistrationStatuses = async () => {
     try {
       setIsLoadingStatus(true);
-      const [sainteBarbe, noel] = await Promise.all([
+      const [sainteBarbe, noel, sainteBarbeSettings, sainteBarbeTables] = await Promise.all([
         getEventRegistrationStatus('sainte-barbe'),
         getEventRegistrationStatus('noel'),
+        getSainteBarbeSettings(),
+        listSainteBarbeTables(),
       ]);
       setSainteBarbeStatus(sainteBarbe);
       setNoelStatus(noel);
+      setSainteBarbeTableCountValue(sainteBarbeSettings.tableCount);
+      setSainteBarbeSeatCapacities(Object.fromEntries(sainteBarbeTables.map((table) => [table.tableNumber, table.seatCapacity])));
     } catch (error) {
       console.error('[AdminPanel] Error fetching registration statuses:', error);
+      setError(error instanceof Error ? error.message : 'Erreur lors du chargement des paramètres Sainte-Barbe.');
     } finally {
       setIsLoadingStatus(false);
+    }
+  };
+
+  const handleSaveSainteBarbeSettings = async () => {
+    try {
+      setError(null);
+      setSainteBarbeSettingsMessage(null);
+      setIsSavingSainteBarbeSettings(true);
+      const seatCapacities = Object.fromEntries(
+        Array.from({ length: sainteBarbeTableCount }, (_, index) => {
+          const tableNumber = index + 1;
+          return [tableNumber, sainteBarbeSeatCapacities[tableNumber] || 10];
+        }),
+      );
+      await saveSainteBarbeSettings({ tableCount: sainteBarbeTableCount, seatCapacities });
+      setSainteBarbeSettingsMessage('Configuration enregistrée.');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Erreur lors de l’enregistrement des paramètres Sainte-Barbe.');
+    } finally {
+      setIsSavingSainteBarbeSettings(false);
     }
   };
 
@@ -297,7 +339,7 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
           {/* Onglets pour superviseur */}
           <div className="site-admin-tabs site-admin-tabs--segmented flex space-x-1 bg-gray-100 p-1 rounded-lg mb-6">
             <button
-              onClick={() => setActiveTab('noel-registrations')}
+              onClick={() => openTab('noel-registrations')}
               className={`flex-1 px-4 py-2 rounded-md transition ${
                 activeTab === 'noel-registrations'
                   ? 'bg-white text-red-700 shadow'
@@ -307,7 +349,7 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
               🎄 Inscriptions Noël
             </button>
             <button
-              onClick={() => setActiveTab('enfants')}
+              onClick={() => openTab('enfants')}
               className={`flex-1 px-4 py-2 rounded-md transition ${
                 activeTab === 'enfants'
                   ? 'bg-white text-red-700 shadow'
@@ -319,12 +361,16 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
           </div>
 
           {/* Contenu selon l'onglet */}
-          {activeTab === 'noel-registrations' && (
-            <NoelRegistrationsList accessToken={accessToken} />
+          {visitedTabs.has('noel-registrations') && (
+            <div hidden={activeTab !== 'noel-registrations'}>
+              <NoelRegistrationsList accessToken={accessToken} />
+            </div>
           )}
           
-          {activeTab === 'enfants' && (
-            <ListeEnfants accessToken={accessToken} userRole={userRole} />
+          {visitedTabs.has('enfants') && (
+            <div hidden={activeTab !== 'enfants'}>
+              <ListeEnfants accessToken={accessToken} userRole={userRole} />
+            </div>
           )}
         </div>
       </div>
@@ -355,7 +401,7 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
         <div className="overflow-x-auto -mx-4 sm:mx-0 mb-6">
           <div className="site-admin-tabs flex gap-4 border-b border-gray-200 px-4 sm:px-0 min-w-max sm:min-w-full">
             <button
-              onClick={() => setActiveTab('pending')}
+              onClick={() => openTab('pending')}
               className={`px-4 py-2 -mb-px whitespace-nowrap transition ${
                 activeTab === 'pending'
                   ? 'border-b-2 border-red-700 text-red-700'
@@ -365,7 +411,7 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
               ⏳ En attente ({pendingCount})
             </button>
             <button
-              onClick={() => setActiveTab('approved')}
+              onClick={() => openTab('approved')}
               className={`px-4 py-2 -mb-px whitespace-nowrap transition ${
                 activeTab === 'approved'
                   ? 'border-b-2 border-red-700 text-red-700'
@@ -375,7 +421,7 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
               👥 Tous les utilisateurs ({totalCount})
             </button>
             <button
-              onClick={() => setActiveTab('noel-registrations')}
+              onClick={() => openTab('noel-registrations')}
               className={`px-4 py-2 -mb-px whitespace-nowrap transition ${
                 activeTab === 'noel-registrations'
                   ? 'border-b-2 border-red-700 text-red-700'
@@ -385,7 +431,7 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
               🎄 Inscrits Noël
             </button>
             <button
-              onClick={() => setActiveTab('enfants')}
+              onClick={() => openTab('enfants')}
               className={`px-4 py-2 -mb-px whitespace-nowrap transition ${
                 activeTab === 'enfants'
                   ? 'border-b-2 border-red-700 text-red-700'
@@ -395,7 +441,7 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
               👶 Enfants déclarés
             </button>
             <button
-              onClick={() => setActiveTab('registrations')}
+              onClick={() => openTab('registrations')}
               className={`px-4 py-2 -mb-px whitespace-nowrap transition ${
                 activeTab === 'registrations'
                   ? 'border-b-2 border-red-700 text-red-700'
@@ -405,7 +451,7 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
               📝 Inscriptions
             </button>
             <button
-              onClick={() => setActiveTab('administration')}
+              onClick={() => openTab('administration')}
               className={`px-4 py-2 -mb-px whitespace-nowrap transition ${
                 activeTab === 'administration'
                   ? 'border-b-2 border-red-700 text-red-700'
@@ -424,8 +470,8 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
         )}
 
         {/* Registrations Tab Content */}
-        {activeTab === 'registrations' && (
-          <div className="space-y-6">
+        {visitedTabs.has('registrations') && (
+          <div hidden={activeTab !== 'registrations'} className="space-y-6">
             {isLoadingStatus ? (
               <div className="text-center py-8">
                 <div className="w-8 h-8 border-4 border-red-700 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
@@ -478,6 +524,82 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
                       <p className="text-sm text-gray-500 mt-1">
                         Le message sera automatiquement enregistré quand vous quitterez le champ
                       </p>
+                    </div>
+                  )}
+
+                  {userRole === 'admin' && (
+                    <div className="mt-6 border-t border-gray-200 pt-5">
+                      <h4 className="font-semibold text-gray-900">Configuration des tables</h4>
+                      <p className="mt-1 text-sm text-gray-600">Choisissez le nombre de places indépendamment pour chaque table.</p>
+                      <div className="mt-4 max-w-sm">
+                        <label htmlFor="sainte-barbe-table-count" className="mb-1 block text-sm text-gray-700">Nombre de tables</label>
+                        <div className="flex gap-2">
+                          <input
+                            id="sainte-barbe-table-count"
+                            type="number"
+                            min={1}
+                            max={50}
+                            step={1}
+                            value={sainteBarbeTableCount}
+                            onChange={(event) => {
+                              const count = Math.max(1, Math.min(50, event.target.valueAsNumber || 1));
+                              setSainteBarbeTableCountValue(count);
+                              setSainteBarbeSeatCapacities((current) => ({
+                                ...current,
+                                ...Object.fromEntries(Array.from({ length: count }, (_, index) => [index + 1, current[index + 1] || 10])),
+                              }));
+                            }}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const count = Math.min(50, sainteBarbeTableCount + 1);
+                              setSainteBarbeTableCountValue(count);
+                              setSainteBarbeSeatCapacities((current) => ({ ...current, [count]: current[count] || 10 }));
+                            }}
+                            disabled={sainteBarbeTableCount >= 50}
+                            className="shrink-0 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            + Ajouter une table
+                          </button>
+                        </div>
+                        <p className="mt-1 text-xs text-gray-500">De 1 à 50 tables.</p>
+                      </div>
+                      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                        {Array.from({ length: sainteBarbeTableCount }, (_, index) => {
+                          const tableNumber = index + 1;
+                          return (
+                            <label key={tableNumber} className="rounded-lg border border-gray-200 bg-white p-3 text-sm text-gray-700">
+                              <span className="mb-1 block font-medium">Table {tableNumber} · places</span>
+                              <input
+                                aria-label={`Nombre de places de la table ${tableNumber}`}
+                                type="number"
+                                min={1}
+                                max={50}
+                                step={1}
+                                value={sainteBarbeSeatCapacities[tableNumber] || 10}
+                                onChange={(event) => setSainteBarbeSeatCapacities((current) => ({
+                                  ...current,
+                                  [tableNumber]: event.target.valueAsNumber || 1,
+                                }))}
+                                className="w-full rounded-lg border border-gray-300 px-3 py-2"
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <div className="mt-4 flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handleSaveSainteBarbeSettings}
+                          disabled={isSavingSainteBarbeSettings}
+                          className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {isSavingSainteBarbeSettings ? 'Enregistrement…' : 'Enregistrer la configuration'}
+                        </button>
+                        {sainteBarbeSettingsMessage && <span role="status" className="text-sm text-green-700">{sainteBarbeSettingsMessage}</span>}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -536,8 +658,8 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
         )}
 
         {/* Administration Tab Content */}
-        {activeTab === 'administration' && (
-          <div className="space-y-8">
+        {visitedTabs.has('administration') && (
+          <div hidden={activeTab !== 'administration'} className="space-y-8">
             <HomePageEditor accessToken={accessToken} />
             <HeroEditor accessToken={accessToken} />
             <DevenirJSPEditor accessToken={accessToken} />
@@ -554,15 +676,15 @@ export function AdminPanel({ accessToken, userRole }: AdminPanelProps) {
         )}
 
         {/* Noel Registrations Tab Content */}
-        {activeTab === 'noel-registrations' && (
-          <div>
+        {visitedTabs.has('noel-registrations') && (
+          <div hidden={activeTab !== 'noel-registrations'}>
             <NoelRegistrationsList accessToken={accessToken} />
           </div>
         )}
 
         {/* Enfants Tab Content */}
-        {activeTab === 'enfants' && (
-          <div>
+        {visitedTabs.has('enfants') && (
+          <div hidden={activeTab !== 'enfants'}>
             <ListeEnfants accessToken={accessToken} userRole={userRole} />
           </div>
         )}

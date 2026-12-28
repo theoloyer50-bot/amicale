@@ -271,6 +271,31 @@ div.fixed.inset-0[class*="bg-black"] > div.bg-white > .sticky {
   box-shadow: 0 12px 30px rgb(0 0 0 / 28%);
 }
 
+.header-events-desktop {
+  display: none;
+}
+
+.header-dropdown {
+  color: #0f172a !important;
+  background: #fff !important;
+}
+
+.header-dropdown button {
+  color: #0f172a !important;
+  background: transparent;
+}
+
+.header-dropdown button:hover {
+  color: #991b1b !important;
+  background: #fef2f2;
+}
+
+@media (min-width: 768px) {
+  .header-events-desktop {
+    display: block;
+  }
+}
+
 @media (max-width: 640px) {
   .site-admin-panel > div:first-child {
     padding-top: 22px;

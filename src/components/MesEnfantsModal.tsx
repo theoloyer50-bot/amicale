@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Baby, Plus, Edit, Trash2, Save, X } from 'lucide-react';
 import { getApprovedFirefighters, getMyChildren, saveMyChild, deleteMyChild } from '../utils/firebase/siteData';
 
@@ -46,11 +46,16 @@ export function MesEnfantsModal({ isOpen, onClose, accessToken, user }: MesEnfan
   const [dateNaissance, setDateNaissance] = useState('');
   const [hasSecondParent, setHasSecondParent] = useState(false);
   const [secondParentUserId, setSecondParentUserId] = useState('');
+  const hasLoadedOnce = useRef(false);
 
   useEffect(() => {
     if (isOpen) {
-      fetchChildren();
-      fetchUsers();
+      setError(null);
+      if (!hasLoadedOnce.current) setIsLoading(true);
+      Promise.all([fetchChildren(), fetchUsers()]).finally(() => {
+        setIsLoading(false);
+        hasLoadedOnce.current = true;
+      });
     }
   }, [isOpen]);
 
@@ -69,14 +74,14 @@ export function MesEnfantsModal({ isOpen, onClose, accessToken, user }: MesEnfan
 
   const fetchChildren = async () => {
     try {
-      setIsLoading(true);
+      if (!hasLoadedOnce.current) setIsLoading(true);
       setError(null);
       setChildren(await getMyChildren());
     } catch (error) {
       console.error('Error fetching children:', error);
       setError(error instanceof Error ? error.message : 'Erreur de chargement');
     } finally {
-      setIsLoading(false);
+      if (!hasLoadedOnce.current) setIsLoading(false);
     }
   };
 
@@ -340,9 +345,8 @@ export function MesEnfantsModal({ isOpen, onClose, accessToken, user }: MesEnfan
 
           {/* Children List */}
           {isLoading ? (
-            <div className="text-center py-12">
-              <div className="w-12 h-12 border-4 border-red-700 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-              <p className="text-gray-600">Chargement...</p>
+            <div aria-live="polite" className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-6 py-10 text-center text-sm text-gray-500">
+              La liste de vos enfants apparaîtra ici.
             </div>
           ) : children.length === 0 ? (
             <div className="bg-gray-50 rounded-lg p-12 text-center">

@@ -80,9 +80,9 @@ export function MemberArea({ accessToken, user, userStatus, onChangePassword }: 
           </p>
         </div>
 
-        <div className="member-area-grid grid md:grid-cols-2 gap-8">
+        <div className="member-area-grid grid min-w-0 md:grid-cols-2 gap-8">
           {/* Informations personnelles */}
-          <div className="member-profile-card bg-white rounded-lg shadow-md p-6">
+          <div className="member-profile-card min-w-0 bg-white rounded-lg shadow-md p-6">
             <div className="flex items-center space-x-3 mb-6">
               <User className="w-6 h-6 text-red-700" />
               <h3 className="text-2xl text-gray-900">Informations personnelles</h3>
@@ -146,7 +146,7 @@ export function MemberArea({ accessToken, user, userStatus, onChangePassword }: 
           </div>
 
           {/* Documents: afficher directement la liste ici */}
-          <div className="member-documents-card bg-white rounded-lg shadow-md p-6">
+          <div className="member-documents-card min-w-0 bg-white rounded-lg shadow-md p-6">
             <div className="flex items-center space-x-3 mb-6">
               <FileText className="w-6 h-6 text-red-700" />
               <h3 className="text-2xl text-gray-900">Documents</h3>

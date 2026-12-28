@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Users, GraduationCap, Mail, Info, Flame, ArrowRight } from 'lucide-react';
+import { Users, GraduationCap, Mail, Info, Flame, ArrowRight, Shield, Phone, Facebook, ExternalLink } from 'lucide-react';
 import { DevenirJSP } from './DevenirJSP';
 import { Contact } from './Contact';
 import { getSiteContent } from '../utils/firebase/siteContent';
@@ -13,7 +13,7 @@ interface PublicPageContent {
 }
 
 export function PublicHomePage() {
-  const [activeModal, setActiveModal] = useState<'apropos' | 'jsp' | 'contact' | null>(null);
+  const [activeModal, setActiveModal] = useState<'apropos' | 'jsp' | 'contact' | 'udsp' | null>(null);
   const [content, setContent] = useState<PublicPageContent>({
     apropos: {
       mission: "L'Amicale des Sapeurs Pompiers de Tourlaville est une association dont la mission principale est de soutenir et d'accompagner nos sapeurs-pompiers volontaires et professionnels dans leur engagement au service de la population. Nous œuvrons pour renforcer les liens de solidarité et de convivialité au sein de notre communauté.",
@@ -41,27 +41,7 @@ export function PublicHomePage() {
     <>
       <section className="public-home">
         <div className="homepage-shell">
-          <div className="public-hero">
-            <div className="public-hero-content">
-              <p className="public-hero-kicker"><span /> Solidarité · Entraide · Convivialité</p>
-              <h2 className="public-hero-title">L'esprit d'équipe au cœur de notre amicale</h2>
-              <p className="public-hero-description">
-                Une association qui rassemble et accompagne les sapeurs-pompiers et leurs familles, dans les moments forts comme au quotidien.
-              </p>
-              <button
-                onClick={() => setActiveModal('apropos')}
-                className="public-hero-cta"
-              >
-                Découvrir l'Amicale
-                <ArrowRight aria-hidden="true" size={18} />
-              </button>
-            </div>
-            <div className="public-hero-emblem" aria-hidden="true">
-              <Flame />
-            </div>
-          </div>
-
-          <div className="public-section-heading">
+          <div className="public-section-heading public-section-heading--top">
             <p className="public-section-eyebrow">Bienvenue</p>
             <h3>Découvrez l'Amicale</h3>
             <p>Explorez nos actions, nos engagements et les façons de nous rejoindre.</p>
@@ -108,6 +88,21 @@ export function PublicHomePage() {
                 Posez vos questions ou rejoignez-nous
               </p>
               <span className="public-feature-link">Nous écrire <ArrowRight aria-hidden="true" size={17} /></span>
+            </button>
+
+            <button
+              onClick={() => setActiveModal('udsp')}
+              className="public-feature-card public-feature-card--udsp"
+            >
+              <div className="public-feature-udsp-logo">
+                <img src="/udsp.jpg" alt="" aria-hidden="true" />
+              </div>
+              <div className="public-feature-udsp-copy">
+                <span className="public-feature-udsp-kicker">Union départementale · Manche</span>
+                <h4>UDSP 50</h4>
+                <p>Solidarité, accompagnement et formations pour les sapeurs-pompiers et leurs familles.</p>
+              </div>
+              <span className="public-feature-link">Découvrir <ArrowRight aria-hidden="true" size={17} /></span>
             </button>
           </div>
         </div>
@@ -250,6 +245,93 @@ export function PublicHomePage() {
             
             <div className="p-8">
               <Contact isModal={true} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UDSP 50 Modal */}
+      {activeModal === 'udsp' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black bg-opacity-50 p-4">
+          <div className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-2xl bg-gradient-to-r from-red-700 to-red-900 px-8 py-6 text-white">
+              <div className="flex items-center gap-3">
+                <Shield className="h-8 w-8" />
+                <h2 className="text-3xl">UDSP 50 — Union Départementale des Sapeurs-Pompiers</h2>
+              </div>
+              <button onClick={handleCloseModal} className="rounded-full p-2 text-white transition hover:bg-white/20" aria-label="Fermer">
+                <svg className="h-6 w-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="p-8">
+              <div className="space-y-8">
+                <div className="flex items-center gap-6 rounded-lg bg-red-50 p-6 sm:gap-8">
+                  <div className="flex h-20 w-14 flex-shrink-0 items-center justify-center rounded-lg bg-white p-1 shadow-sm">
+                    <img src="/udsp.jpg" alt="Logo UDSP 50" className="max-h-full max-w-full object-contain" />
+                  </div>
+                  <p className="min-w-0 flex-1 leading-relaxed text-gray-700">
+                    L’Union Départementale des Sapeurs-Pompiers de la Manche est une association loi 1901 qui renforce les liens et la solidarité entre les sapeurs-pompiers et leurs familles.
+                  </p>
+                </div>
+
+                <div>
+                  <h3 className="mb-6 text-2xl text-gray-900">Les publics accompagnés</h3>
+                  <div className="grid gap-6 md:grid-cols-3">
+                    {[
+                      { name: 'Jeunes Sapeurs-Pompiers', icon: GraduationCap },
+                      { name: 'Sapeurs-Pompiers Volontaires', icon: Users },
+                      { name: 'Sapeurs-Pompiers Professionnels', icon: Flame },
+                      { name: 'Personnels Administratifs, Techniques et Spécialisés', icon: Users },
+                      { name: 'Anciens Sapeurs-Pompiers', icon: Users },
+                    ].map(({ name, icon: Icon }) => (
+                      <div key={name} className="rounded-lg border-2 border-red-200 bg-white p-6 text-center">
+                        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-700">
+                          <Icon className="h-8 w-8 text-white" />
+                        </div>
+                        <h4 className="text-lg font-semibold text-gray-900">{name}</h4>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-gradient-to-br from-gray-50 to-white p-6">
+                  <h3 className="mb-7 text-2xl text-gray-900">Pour en savoir plus ou les contacter</h3>
+                  <div className="mt-3 grid gap-6 md:grid-cols-2">
+                    <div className="rounded-lg border-2 border-red-200 bg-white p-6">
+                      <div className="mb-4 flex items-center gap-4">
+                        <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-red-700 text-white">
+                          <GraduationCap className="h-6 w-6" />
+                        </span>
+                        <h4 className="text-xl font-semibold text-gray-900">Formations de l’U.D.S.P.</h4>
+                      </div>
+                      <p className="mb-4 leading-relaxed text-gray-600">PSC1, PSE1, PSE2, SST et autres formations de secourisme.</p>
+                      <a href="https://www.udsp50.fr/formations-secourisme-pompiers-manche/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 border-t border-red-100 pt-4 font-semibold text-red-800 hover:text-red-950">
+                        Découvrir les formations <ArrowRight className="h-4 w-4" />
+                      </a>
+                    </div>
+                    <div className="rounded-lg border-2 border-red-200 bg-white p-6">
+                      <div className="mb-4 flex items-center gap-4">
+                        <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-red-700 text-white">
+                          <Mail className="h-5 w-5" />
+                        </span>
+                        <h4 className="text-xl font-semibold text-gray-900">Contacter l’U.D.S.P.</h4>
+                      </div>
+                      <a href="tel:+33233058390" className="mb-3 flex items-center gap-3 text-gray-700 hover:text-red-800">
+                        <Phone className="h-5 w-5 text-red-700" /> 02 33 05 83 90
+                      </a>
+                      <a href="mailto:contact@udsp50.fr" className="mb-4 flex items-center gap-3 break-all text-gray-700 hover:text-red-800">
+                        <Mail className="h-5 w-5 flex-shrink-0 text-red-700" /> contact@udsp50.fr
+                      </a>
+                      <a href="https://www.facebook.com/UDSP50/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 border-t border-red-100 pt-4 font-semibold text-red-800 hover:text-red-950">
+                        <Facebook className="h-5 w-5" /> Facebook de l’U.D.S.P. <ExternalLink className="h-4 w-4" />
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

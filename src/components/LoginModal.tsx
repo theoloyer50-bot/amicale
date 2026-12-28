@@ -83,7 +83,10 @@ export function LoginModal({ isOpen, onClose, onLogin, onSignup, onResetPassword
           {resetSuccess && (
             <div className="bg-green-50 border border-green-200 rounded-lg p-3 flex items-start space-x-2">
               <AlertCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-green-800">Un email de réinitialisation a été envoyé.</p>
+              <div>
+                <p className="text-sm font-semibold text-green-800">Un email de réinitialisation a été envoyé.</p>
+                <p className="mt-1 text-sm text-green-700">Veuillez regarder dans vos spams.</p>
+              </div>
             </div>
           )}
 
